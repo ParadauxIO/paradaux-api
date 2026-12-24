@@ -6,9 +6,17 @@ spring:
     caffeine:
       spec: maximumSize=1000,expireAfterWrite=10m
 
+  # Fail fast when the database is unreachable instead of holding request threads
+  # for Hikari's 30s default; the pool recovers on its own once the DB is back.
+  datasource:
+    hikari:
+      connection-timeout: 5000
+      validation-timeout: 2000
+
   data:
     redis:
       timeout: 2000ms
+      connect-timeout: 2000ms
       lettuce:
         pool:
           max-active: 8
@@ -37,6 +45,9 @@ mybatis:
   type-aliases-package: io.paradaux.api.models
   mapper-locations: classpath:mappers/*.xml
   type-handlers-package: io.paradaux.api.mappers.typehandlers
+  configuration:
+    # Columns are snake_case, model fields camelCase.
+    map-underscore-to-camel-case: true
 
 maxmind:
   base-url: https://download.maxmind.com/app/geoip_download
@@ -55,6 +66,13 @@ management:
     health:
       probes:
         enabled: true
+      # Readiness also checks the database, so a pod that cannot serve DB-backed
+      # requests is taken out of rotation. Liveness stays process-only: restarting
+      # the pod does not fix a database outage. Redis is deliberately not included;
+      # the rate limiter fails open without it.
+      group:
+        readiness:
+          include: readinessState,db
   metrics:
     tags:
       application: ${spring.application.name}

@@ -18,11 +18,12 @@ import java.util.TreeSet;
 @Service
 public class VisitsServiceImpl implements VisitsService {
 
+    // Matched against the lower-cased user agent, so entries must be lower case.
     private static final TreeSet<String> IGNORED_USER_AGENTS = new TreeSet<>(Arrays.asList(
             "bot", "crawler", "spider", "scanner", "curl", "wget",
             "python", "java", "php", "unknown", "discord", "(compatible;",
             "zgrab", "scrapy", "censys", "okhttp", "axios", "go-http-client",
-            "google", "bing", "yahoo", "WhatCMS", "Palo Alto"
+            "google", "bing", "yahoo", "whatcms", "palo alto"
     ));
 
     private final VisitsMapper visitsMapper;

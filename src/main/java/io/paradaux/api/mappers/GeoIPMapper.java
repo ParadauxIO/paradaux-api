@@ -20,5 +20,5 @@ public interface GeoIPMapper {
     Map<String, Object> getASNByIP(String ipAddress);
     IPLocation getLocationById(Integer geonameId);
 
-    void truncateAll();
+    void deleteAllBlocks();
 }

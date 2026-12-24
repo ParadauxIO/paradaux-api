@@ -2,6 +2,9 @@ package io.paradaux.api.controllers;
 
 import io.paradaux.api.models.ContactFormRequest;
 import io.paradaux.api.services.ContactService;
+import io.paradaux.api.utils.IPUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,7 +21,8 @@ public class ContactController {
     private final ContactService contactService;
 
     @PostMapping
-    public Mono<ResponseEntity<String>> handleContactForm(@RequestBody ContactFormRequest request) {
-        return contactService.processContactForm(request);
+    public Mono<ResponseEntity<String>> handleContactForm(@Valid @RequestBody ContactFormRequest request,
+                                                          HttpServletRequest httpRequest) {
+        return contactService.processContactForm(request, IPUtils.getClientIp(httpRequest));
     }
 }
