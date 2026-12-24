@@ -14,12 +14,13 @@ public class ContactFormEntry {
     private String ipAddress;
     private Timestamp createdAt;
 
-    public static ContactFormEntry of(ContactFormRequest request) {
+    public static ContactFormEntry of(ContactFormRequest request, String ipAddress) {
         ContactFormEntry entry = new ContactFormEntry();
         entry.setName(request.getName());
         entry.setEmail(request.getEmail());
         entry.setSubject(request.getSubject());
         entry.setMessage(request.getMessage());
+        entry.setIpAddress(ipAddress);
         entry.setCreatedAt(new Timestamp(System.currentTimeMillis()));
         return entry;
     }

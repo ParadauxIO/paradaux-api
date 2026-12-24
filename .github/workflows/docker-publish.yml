@@ -1,44 +1,57 @@
-name: Build and Push Docker Image to Harbor
+name: Test, Build and Push Docker Image to Harbor
 
 on:
   push:
     branches:
       - main
-      - develop
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-push:
+  test:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # Compiles and runs the test suite (integration tests start their own PostgreSQL).
+      - name: Build and test
+        run: ./gradlew build
+
+  build-and-push:
+    # Nothing is published (and so nothing is deployed) unless the tests pass.
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v7
 
       - name: Compute tags
         id: tags
         run: |
-          # Env-prefixed immutable tag — Argo CD Image Updater watches
-          # `<env>-sha-<short>` per overlay. Prefix MUST match the kustomize
-          # overlay directory name (development / production) so the regex
-          # `^{{path.basename}}-sha-…` in bootstrap/registrations/apps.yaml
-          # picks the right tag per environment. Mutable tag kept for
-          # transition / manual rollbacks; drop once everything's switched.
-          SHORT_SHA=${GITHUB_SHA::7}
-          if [ "${{ github.ref_name }}" == "main" ]; then
-            ENV_NAME=production
-            MUTABLE=prod
-          elif [ "${{ github.ref_name }}" == "develop" ]; then
-            ENV_NAME=development
-            MUTABLE=latest
-          else
-            echo "Unsupported branch: ${{ github.ref_name }}"
-            exit 1
-          fi
-          echo "SHA_TAG=${ENV_NAME}-sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
-          echo "MUTABLE_TAG=${MUTABLE}" >> "$GITHUB_OUTPUT"
+          # Immutable tag — Argo CD Image Updater watches `production-sha-<short>`.
+          # The prefix MUST match the kustomize overlay directory name so the regex
+          # `^{{path.basename}}-sha-…` in bootstrap/registrations/apps.yaml picks it
+          # up. Mutable `prod` tag kept for manual rollbacks.
+          echo "SHA_TAG=production-sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "MUTABLE_TAG=prod" >> "$GITHUB_OUTPUT"
 
       - name: Log in to Harbor registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ secrets.HARBOR_REGISTRY }}
           username: ${{ secrets.HARBOR_USERNAME }}

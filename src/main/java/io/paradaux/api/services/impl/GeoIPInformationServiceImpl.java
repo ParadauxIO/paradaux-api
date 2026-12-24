@@ -13,10 +13,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.FileSystemUtils;
 
-import java.io.FileReader;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -42,6 +44,7 @@ public class GeoIPInformationServiceImpl implements GeoIPInformationService {
     private static final int BATCH_SIZE = 1000;
 
     private final GeoIPMapper geoIPMapper;
+    private final TransactionTemplate transactionTemplate;
 
     @Value("${maxmind.license-key}")
     private String maxMindLicenseKey;
@@ -105,17 +108,39 @@ public class GeoIPInformationServiceImpl implements GeoIPInformationService {
     }
 
     /**
-     * Full refresh of the geoip schema. Loads in FK order (location before
-     * city_block, autonomous_system before asn_block) and streams each CSV so the
-     * 5.7M-row city-blocks file no longer materialises in heap. Any failure
-     * propagates (the caller alerts + the run is retried) rather than being
-     * swallowed into a misleading "success".
+     * Full refresh of the geoip schema, applied as ONE transaction: lookups keep
+     * seeing the previous data set until the new one commits, and any failure
+     * rolls back to it instead of leaving empty or half-loaded tables. Failures
+     * propagate (the caller alerts) rather than being swallowed into a misleading
+     * "success".
      */
     public void importAllData(Path dataDir) throws IOException {
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                try {
+                    refreshAll(dataDir);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+    }
+
+    /**
+     * Loads in FK order (location before city_block, autonomous_system before
+     * asn_block) and streams each CSV so the 5.7M-row city-blocks file never
+     * materialises in heap. Locations and ASNs are upserted; the block tables are
+     * replaced wholesale (DELETE rather than TRUNCATE, which would lock out
+     * readers for the whole import).
+     */
+    private void refreshAll(Path dataDir) throws IOException {
         log.info("Starting GeoIP import from {}", dataDir);
-        geoIPMapper.truncateAll();
 
         try {
+            geoIPMapper.deleteAllBlocks();
+
             // 1) Locations first — city_block.geoname_id FKs to it. Remember which
             //    geoname_ids actually exist so we can null out dangling refs below.
             Set<Integer> validGeonames = new HashSet<>();
@@ -189,7 +214,7 @@ public class GeoIPInformationServiceImpl implements GeoIPInformationService {
     private int importAsns(Path... csvPaths) throws IOException, CsvValidationException {
         Map<Integer, ASN> uniqueAsns = new HashMap<>();
         for (Path csvPath : csvPaths) {
-            try (CSVReader reader = new CSVReader(new FileReader(csvPath.toFile()))) {
+            try (CSVReader reader = new CSVReader(Files.newBufferedReader(csvPath, StandardCharsets.UTF_8))) {
                 reader.readNext(); // header
                 String[] line;
                 while ((line = reader.readNext()) != null) {
@@ -219,7 +244,7 @@ public class GeoIPInformationServiceImpl implements GeoIPInformationService {
         int skipped = 0;
         List<T> batch = new ArrayList<>(BATCH_SIZE);
         for (Path csvPath : csvPaths) {
-            try (CSVReader reader = new CSVReader(new FileReader(csvPath.toFile()))) {
+            try (CSVReader reader = new CSVReader(Files.newBufferedReader(csvPath, StandardCharsets.UTF_8))) {
                 reader.readNext(); // header
                 String[] line;
                 while ((line = reader.readNext()) != null) {

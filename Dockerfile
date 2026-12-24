@@ -1,5 +1,5 @@
 # ---- Build Stage ----
-FROM eclipse-temurin:21-jdk-alpine AS builder
+FROM eclipse-temurin:25-jdk-alpine AS builder
 
 # Install minimal required tools
 RUN apk add --no-cache bash unzip
@@ -13,13 +13,14 @@ COPY . .
 # Make gradlew executable
 RUN chmod +x ./gradlew
 
-# Build the application (skip tests for speed; remove -x test to run them)
+# Build the application. Tests are skipped here because CI runs them (./gradlew
+# build) before this image is built; see .github/workflows/docker-publish.yml.
 RUN ./gradlew clean bootJar -x test
 
 # ---- Runtime Stage ----
-# debian13: java21-debian12 is frozen at the affected 21.0.10; debian13 ships the
-# Java4Shell (CVE-2026-114938) fix, 21.0.13.1.
-FROM gcr.io/distroless/java21-debian13:nonroot
+# Java 25 LTS on debian13. This image ships 25.0.5.1, the first 25.x build with the
+# Java4Shell (CVE-2026-114938) fix; do not pin to anything older.
+FROM gcr.io/distroless/java25-debian13:nonroot
 
 WORKDIR /app
 

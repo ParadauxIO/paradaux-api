@@ -1,0 +1,24 @@
+# Settings for the integration tests. The datasource points at the embedded
+# PostgreSQL started by IntegrationTest; outbound services are mocked.
+api:
+  secret: test-secret
+
+cloudflare:
+  turnstile:
+    secret: test-turnstile-secret
+
+discord:
+  webhook: https://discord.com/api/webhooks/0/test
+
+maxmind:
+  user-id: test
+  license-key: test
+
+# Serve actuator on the application port so MockMvc can reach it.
+management:
+  server:
+    port:
+  # Expose which indicators make up each health group so tests can assert on them.
+  endpoint:
+    health:
+      show-components: always

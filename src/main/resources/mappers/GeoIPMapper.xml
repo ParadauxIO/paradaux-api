@@ -19,7 +19,20 @@
             #{loc.cityName}, #{loc.metroCode}, #{loc.timeZone}, #{loc.isInEuropeanUnion}
             )
         </foreach>
-        ON CONFLICT (geoname_id) DO NOTHING
+        ON CONFLICT (geoname_id) DO UPDATE SET
+        locale_code = EXCLUDED.locale_code,
+        continent_code = EXCLUDED.continent_code,
+        continent_name = EXCLUDED.continent_name,
+        country_iso_code = EXCLUDED.country_iso_code,
+        country_name = EXCLUDED.country_name,
+        subdivision_1_iso_code = EXCLUDED.subdivision_1_iso_code,
+        subdivision_1_name = EXCLUDED.subdivision_1_name,
+        subdivision_2_iso_code = EXCLUDED.subdivision_2_iso_code,
+        subdivision_2_name = EXCLUDED.subdivision_2_name,
+        city_name = EXCLUDED.city_name,
+        metro_code = EXCLUDED.metro_code,
+        time_zone = EXCLUDED.time_zone,
+        is_in_european_union = EXCLUDED.is_in_european_union
     </insert>
 
     <insert id="insertASNs" parameterType="list">
@@ -31,7 +44,8 @@
             #{asn.autonomousSystemNumber}, #{asn.autonomousSystemOrganization}
             )
         </foreach>
-        ON CONFLICT (autonomous_system_number) DO NOTHING
+        ON CONFLICT (autonomous_system_number) DO UPDATE SET
+        autonomous_system_organization = EXCLUDED.autonomous_system_organization
     </insert>
 
     <insert id="insertCityBlocks" parameterType="list">
@@ -89,7 +103,10 @@
         SELECT * FROM geoip.location WHERE geoname_id = #{geonameId}
     </select>
 
-    <delete id="truncateAll">
-        TRUNCATE TABLE geoip.location, geoip.autonomous_system, geoip.city_block, geoip.asn_block CASCADE
+    <!-- Blocks are replaced on every import. DELETE (not TRUNCATE) so concurrent
+         lookups keep reading the previous rows until the import commits. -->
+    <delete id="deleteAllBlocks">
+        DELETE FROM geoip.city_block;
+        DELETE FROM geoip.asn_block
     </delete>
 </mapper>

@@ -4,6 +4,7 @@ import io.paradaux.api.models.VisitCountEntry;
 import io.paradaux.api.models.VisitEntry;
 import io.paradaux.api.models.annotations.ProtectedRoute;
 import io.paradaux.api.services.VisitsService;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,7 +21,7 @@ public class VisitsController {
 
     @ProtectedRoute
     @PostMapping("/visit")
-    public void insertVisit(@RequestBody VisitEntry visit) {
+    public void insertVisit(@Valid @RequestBody VisitEntry visit) {
         visitsService.insertVisit(visit);
     }
 

@@ -8,10 +8,8 @@
 
     <insert id="insertVisit" parameterType="VisitEntry" flushCache="true">
         INSERT INTO analytics.visits (ip_address, user_agent, project)
-        SELECT #{ipAddress}, #{userAgent}, #{project}
-        WHERE NOT EXISTS (
-            SELECT 1 FROM analytics.visits WHERE ip_address = #{ipAddress} AND project = #{project}
-        )
+        VALUES (#{ipAddress}, #{userAgent}, #{project})
+        ON CONFLICT (ip_address, project) DO NOTHING
     </insert>
 
     <select id="getVisitCount" parameterType="String" resultType="Integer">
