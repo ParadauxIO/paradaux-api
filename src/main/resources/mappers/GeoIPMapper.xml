@@ -76,13 +76,28 @@
         ON CONFLICT (network) DO NOTHING
     </insert>
 
-    <!-- Query methods for the new schema -->
-    <select id="getIPInfo" parameterType="string" resultType="map">
-        SELECT * FROM geoip.get_ip_info(CAST(#{ipAddress} AS inet))
-    </select>
+    <!-- Lookups -->
+    <sql id="cityBlockColumns">
+        cb.network, cb.postal_code, cb.latitude, cb.longitude, cb.accuracy_radius,
+        l.continent_code, l.continent_name, l.country_iso_code, l.country_name,
+        l.subdivision_1_iso_code, l.subdivision_1_name, l.subdivision_2_iso_code, l.subdivision_2_name,
+        l.city_name, l.time_zone, l.is_in_european_union
+    </sql>
 
-    <select id="getCityBlockByIP" parameterType="string" resultType="io.paradaux.api.models.geoip.CityBlock">
-        SELECT cb.*, l.city_name, l.country_name, l.country_iso_code
+    <sql id="asnBlockColumns">
+        ab.network, ab.autonomous_system_number AS number, asn.autonomous_system_organization AS organization
+    </sql>
+
+    <resultMap id="asnInfo" type="io.paradaux.api.models.geoip.lookup.AsnInfo">
+        <constructor>
+            <arg column="network" javaType="String"/>
+            <arg column="number" javaType="Integer"/>
+            <arg column="organization" javaType="String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findCityBlock" parameterType="string" resultType="io.paradaux.api.models.geoip.CityBlockRow">
+        SELECT <include refid="cityBlockColumns"/>
         FROM geoip.city_block cb
                  LEFT JOIN geoip.location l ON cb.geoname_id = l.geoname_id
         WHERE cb.network >>= CAST(#{ipAddress} AS inet)
@@ -90,8 +105,8 @@
         LIMIT 1
     </select>
 
-    <select id="getASNByIP" parameterType="string" resultType="map">
-        SELECT ab.autonomous_system_number, asn.autonomous_system_organization
+    <select id="findAsnBlock" parameterType="string" resultMap="asnInfo">
+        SELECT <include refid="asnBlockColumns"/>
         FROM geoip.asn_block ab
                  LEFT JOIN geoip.autonomous_system asn ON ab.autonomous_system_number = asn.autonomous_system_number
         WHERE ab.network >>= CAST(#{ipAddress} AS inet)
@@ -99,8 +114,23 @@
         LIMIT 1
     </select>
 
-    <select id="getLocationById" parameterType="int" resultType="io.paradaux.api.models.geoip.IPLocation">
-        SELECT * FROM geoip.location WHERE geoname_id = #{geonameId}
+    <!-- "&&" is inet overlap: blocks inside the range as well as blocks containing it. -->
+    <select id="findCityBlocksOverlapping" resultType="io.paradaux.api.models.geoip.CityBlockRow">
+        SELECT <include refid="cityBlockColumns"/>
+        FROM geoip.city_block cb
+                 LEFT JOIN geoip.location l ON cb.geoname_id = l.geoname_id
+        WHERE cb.network &amp;&amp; CAST(#{cidr} AS inet)
+        ORDER BY cb.network
+        LIMIT #{limit}
+    </select>
+
+    <select id="findAsnBlocksOverlapping" resultMap="asnInfo">
+        SELECT <include refid="asnBlockColumns"/>
+        FROM geoip.asn_block ab
+                 LEFT JOIN geoip.autonomous_system asn ON ab.autonomous_system_number = asn.autonomous_system_number
+        WHERE ab.network &amp;&amp; CAST(#{cidr} AS inet)
+        ORDER BY ab.network
+        LIMIT #{limit}
     </select>
 
     <!-- Blocks are replaced on every import. DELETE (not TRUNCATE) so concurrent

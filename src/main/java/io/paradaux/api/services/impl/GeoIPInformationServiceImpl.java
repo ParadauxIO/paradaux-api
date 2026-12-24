@@ -6,9 +6,18 @@ import io.paradaux.api.mappers.GeoIPMapper;
 import io.paradaux.api.models.geoip.ASN;
 import io.paradaux.api.models.geoip.ASNBlock;
 import io.paradaux.api.models.geoip.CityBlock;
+import io.paradaux.api.models.geoip.CityBlockRow;
 import io.paradaux.api.models.geoip.IPLocation;
+import io.paradaux.api.models.geoip.lookup.AsnInfo;
+import io.paradaux.api.models.geoip.lookup.CityBlockInfo;
+import io.paradaux.api.models.geoip.lookup.GeoLocation;
+import io.paradaux.api.models.geoip.lookup.IpLookupResponse;
+import io.paradaux.api.models.geoip.lookup.IpScope;
+import io.paradaux.api.models.geoip.lookup.Named;
+import io.paradaux.api.models.geoip.lookup.NetworkLookupResponse;
 import io.paradaux.api.services.GeoIPInformationService;
 import io.paradaux.api.utils.FileUtils;
+import io.paradaux.api.utils.IPUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +27,7 @@ import org.springframework.util.FileSystemUtils;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,42 +62,72 @@ public class GeoIPInformationServiceImpl implements GeoIPInformationService {
     @Value("${maxmind.user-id}")
     private String maxMindUserId;
 
+    private static final String ATTRIBUTION = "This database incorporates GeoNames [https://www.geonames.org] geographical data, which is made available under the Creative Commons Attribution 4.0 License. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0";
+
     private static final String MAXMIND_DOWNLOAD_URL = "https://download.maxmind.com/geoip/databases/GeoLite2-%s-CSV/download?suffix=zip";
 
     // ── Lookups ────────────────────────────────────────────────────────────────
 
     @Override
-    public Map<String, Object> lookupIP(String ipAddress) {
-        Map<String, Object> result = new HashMap<>();
+    public IpLookupResponse lookupIP(InetAddress address) {
+        String ip = IPUtils.format(address);
+        IpScope scope = IPUtils.scopeOf(address);
+        if (scope != IpScope.PUBLIC) {
+            // Private, loopback etc. are not in the database by definition.
+            return new IpLookupResponse(ip, scope, null, null, null, ATTRIBUTION);
+        }
 
-        CityBlock cityBlock = getCityBlock(ipAddress);
-        result.put("ip", ipAddress);
-        result.put("details", getIPDetails(ipAddress));
-        result.put("asn", getASNDetails(ipAddress));
-        result.put("city", cityBlock);
-        result.put("location", cityBlock != null ? geoIPMapper.getLocationById(cityBlock.getGeonameId()) : null);
-        result.put("attribution", "This database incorporates GeoNames [https://www.geonames.org] geographical data, which is made available under the Creative Commons Attribution 4.0 License. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0");
-        return result;
+        CityBlockRow cityBlock = geoIPMapper.findCityBlock(ip);
+        return new IpLookupResponse(ip, scope,
+                cityBlock != null ? cityBlock.getNetwork() : null,
+                cityBlock != null ? toLocation(cityBlock) : null,
+                geoIPMapper.findAsnBlock(ip),
+                ATTRIBUTION);
     }
 
     @Override
-    public Map<String, Object> getIPDetails(String ipAddress) {
-        return geoIPMapper.getIPInfo(ipAddress);
+    public NetworkLookupResponse lookupNetwork(InetAddress network, int prefixLength) {
+        String cidr = IPUtils.format(network) + "/" + prefixLength;
+        IpScope scope = IPUtils.scopeOf(network);
+        if (scope != IpScope.PUBLIC) {
+            return new NetworkLookupResponse(cidr, scope, List.of(), List.of(), false, ATTRIBUTION);
+        }
+
+        // Ask for one more than we return to learn whether there are more.
+        List<CityBlockRow> cityBlocks = geoIPMapper.findCityBlocksOverlapping(cidr, MAX_BLOCKS + 1);
+        List<AsnInfo> asnBlocks = geoIPMapper.findAsnBlocksOverlapping(cidr, MAX_BLOCKS + 1);
+        boolean truncated = cityBlocks.size() > MAX_BLOCKS || asnBlocks.size() > MAX_BLOCKS;
+
+        return new NetworkLookupResponse(cidr, scope,
+                cityBlocks.stream().limit(MAX_BLOCKS)
+                        .map(row -> new CityBlockInfo(row.getNetwork(), toLocation(row))).toList(),
+                asnBlocks.stream().limit(MAX_BLOCKS).toList(),
+                truncated, ATTRIBUTION);
     }
 
-    @Override
-    public CityBlock getCityBlock(String ipAddress) {
-        return geoIPMapper.getCityBlockByIP(ipAddress);
+    private static GeoLocation toLocation(CityBlockRow row) {
+        List<Named> subdivisions = new ArrayList<>(2);
+        if (row.getSubdivision1IsoCode() != null || row.getSubdivision1Name() != null) {
+            subdivisions.add(new Named(row.getSubdivision1IsoCode(), row.getSubdivision1Name()));
+        }
+        if (row.getSubdivision2IsoCode() != null || row.getSubdivision2Name() != null) {
+            subdivisions.add(new Named(row.getSubdivision2IsoCode(), row.getSubdivision2Name()));
+        }
+        return new GeoLocation(
+                named(row.getContinentCode(), row.getContinentName()),
+                named(row.getCountryIsoCode(), row.getCountryName()),
+                row.getIsInEuropeanUnion(),
+                List.copyOf(subdivisions),
+                row.getCityName(),
+                row.getPostalCode(),
+                row.getTimeZone(),
+                row.getLatitude(),
+                row.getLongitude(),
+                row.getAccuracyRadius());
     }
 
-    @Override
-    public Map<String, Object> getASNDetails(String ipAddress) {
-        return geoIPMapper.getASNByIP(ipAddress);
-    }
-
-    @Override
-    public IPLocation getLocationByGeoNameId(Integer geonameId) {
-        return geoIPMapper.getLocationById(geonameId);
+    private static Named named(String code, String name) {
+        return code == null && name == null ? null : new Named(code, name);
     }
 
     // ── Import ──────────────────────────────────────────────────────────────────
