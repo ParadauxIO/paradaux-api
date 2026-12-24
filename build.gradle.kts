@@ -30,6 +30,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-webclient")
     implementation("org.springframework.boot:spring-boot-starter-validation")
+    // OpenAPI description (/v3/api-docs) and Swagger UI (/swagger-ui.html)
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.1")
 
     // Observability — actuator health/info/prometheus on a separate management port
     implementation("org.springframework.boot:spring-boot-starter-actuator")

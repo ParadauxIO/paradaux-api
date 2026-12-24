@@ -18,14 +18,24 @@ final class GeoIpFixtures {
     private GeoIpFixtures() {
     }
 
-    /** Dublin (IE) on 203.0.113.0/24 + 2001:db8::/32, AS64500 "Example Net". */
+    static final String DUBLIN = "2964574,en,EU,Europe,IE,Ireland,L,Leinster,,,Dublin,,Europe/Dublin,1";
+    static final String LONDON = "2643743,en,EU,Europe,GB,United Kingdom,ENG,England,GLA,Greater London,London,,Europe/London,0";
+
+    /**
+     * Dublin on 185.199.108.0/24 and 2a00:1450::/32, London on 185.199.109.0/24, all
+     * announced by AS64500 "Example Net" (185.199.108.0/22 and 2a00:1450::/32). Also a
+     * block covering 10.0.0.0/8, which must never be served: private space is answered
+     * without consulting the data.
+     */
     static Path standard(Path dir) throws IOException {
         return write(dir,
-                List.of("2964574,en,EU,Europe,IE,Ireland,L,Leinster,,,Dublin,,Europe/Dublin,1"),
-                List.of("203.0.113.0/24,2964574,2963597,,0,0,D02,53.3331,-6.2489,20,0"),
-                List.of("2001:db8::/32,2964574,2963597,,0,0,,53.3331,-6.2489,100,0"),
-                List.of("203.0.113.0/24,64500,Example Net"),
-                List.of("2001:db8::/32,64500,Example Net"));
+                List.of(DUBLIN, LONDON),
+                List.of("185.199.108.0/24,2964574,2963597,,0,0,D02,53.3331,-6.2489,20,0",
+                        "185.199.109.0/24,2643743,2635167,,0,0,EC1,51.5074,-0.1278,10,0",
+                        "10.0.0.0/8,2643743,2635167,,0,0,EC1,51.5074,-0.1278,10,0"),
+                List.of("2a00:1450::/32,2964574,2963597,,0,0,,53.3331,-6.2489,100,0"),
+                List.of("185.199.108.0/22,64500,Example Net"),
+                List.of("2a00:1450::/32,64500,Example Net"));
     }
 
     static Path write(Path dir, List<String> locations, List<String> cityV4, List<String> cityV6,
