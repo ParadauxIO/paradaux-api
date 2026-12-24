@@ -61,7 +61,7 @@ dependencies {
     // Test. Integration tests run against a real PostgreSQL started in-process
     // (no Docker needed); the BOM picks the server version.
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
-    testImplementation(platform("io.zonky.test.postgres:embedded-postgres-binaries-bom:18.7.0"))
+    testImplementation(platform("io.zonky.test.postgres:embedded-postgres-binaries-bom:19.0.0"))
     testImplementation("io.zonky.test:embedded-postgres:2.2.3")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
